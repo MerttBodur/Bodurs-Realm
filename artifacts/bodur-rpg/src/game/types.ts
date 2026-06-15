@@ -89,6 +89,13 @@ export interface ShopItem {
 
 export type GameScreen = 'world' | 'combat' | 'dialog' | 'inventory' | 'skillTree';
 
+export interface CombatEvent {
+  source: 'player' | 'enemy'; // who acted
+  type: 'attack' | 'heal';    // basic/heavy/skill all map to 'attack'
+  lethal?: boolean;           // did this blow defeat the target?
+  nonce: number;              // increments per event so identical actions re-fire
+}
+
 export interface CombatState {
   enemyId: string;
   enemyHp: number;
@@ -98,4 +105,5 @@ export interface CombatState {
   phase: 'selecting' | 'animating' | 'result';
   result?: 'victory' | 'defeat';
   statusEffect?: { type: 'poison' | 'stun'; duration: number };
+  lastEvent?: CombatEvent;
 }

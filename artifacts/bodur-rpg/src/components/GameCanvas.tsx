@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { GameEngine } from '../game/GameEngine';
 import { ENEMY_DATA, ITEMS, SKILL_TREE, INITIAL_PLAYER_STATS, XP_TABLE } from '../game/constants';
-import type { PlayerStats, InventoryItem, CombatState } from '../game/types';
+import type { PlayerStats, InventoryItem, CombatState, CombatEvent } from '../game/types';
 import { HUD } from './HUD';
 import { DialogUI } from './DialogUI';
 import { CombatUI } from './CombatUI';
@@ -60,6 +60,10 @@ function checkLevelUp(player: PlayerStats): PlayerStats {
     p.skillPoints += 1;
   }
   return p;
+}
+
+function nextEvent(prev: CombatState, ev: Omit<CombatEvent, 'nonce'>): CombatEvent {
+  return { ...ev, nonce: (prev.lastEvent?.nonce ?? 0) + 1 };
 }
 
 export function GameCanvas() {
@@ -165,6 +169,7 @@ export function GameCanvas() {
         }
         return updated;
       });
+      newCombat.lastEvent = nextEvent(newCombat, { source: 'player', type: 'heal' });
       // Item use = skip enemy turn? No, enemy still attacks
     } else {
       // Combat actions
@@ -190,6 +195,11 @@ export function GameCanvas() {
       }
 
       newCombat.enemyHp = Math.max(0, newCombat.enemyHp - playerDmg);
+      newCombat.lastEvent = nextEvent(newCombat, {
+        source: 'player',
+        type: 'attack',
+        lethal: newCombat.enemyHp <= 0,
+      });
 
       // Check enemy defeated
       if (newCombat.enemyHp <= 0) {
@@ -252,11 +262,24 @@ export function GameCanvas() {
             setScreen('world');
             engineRef.current?.setInteractionEnabled(true);
           }, 3000);
-          return { ...prev, phase: 'result', result: 'defeat', turn: 'player', log };
+          return {
+            ...prev,
+            phase: 'result',
+            result: 'defeat',
+            turn: 'player',
+            log,
+            lastEvent: nextEvent(prev, { source: 'enemy', type: 'attack', lethal: true }),
+          };
         }
 
         setPlayer(p => ({ ...p, hp: updatedHp }));
-        return { ...prev, turn: 'player', phase: 'selecting', log };
+        return {
+          ...prev,
+          turn: 'player',
+          phase: 'selecting',
+          log,
+          lastEvent: nextEvent(prev, { source: 'enemy', type: 'attack', lethal: false }),
+        };
       });
     }, 1200);
   }, [combat, player]);
