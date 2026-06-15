@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion, useAnimationControls } from 'framer-motion';
 import { ENEMY_DATA, ITEMS } from '../game/constants';
 import type { CombatState, PlayerStats, InventoryItem } from '../game/types';
+
+const SPRITE_BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+const spriteUrl = (name: string) => `${SPRITE_BASE}/sprites/${name}.png`;
 
 interface CombatUIProps {
   combat: CombatState;
@@ -16,6 +20,44 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
 
   const logRef = useRef<HTMLDivElement>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
+
+  const enemyControls = useAnimationControls();
+  const playerControls = useAnimationControls();
+
+  // Drive attack/hit/heal/death animations off the explicit combat event.
+  // LEARNING HANDOFF #2: the lunge + hit-react keyframes below define combat "feel".
+  useEffect(() => {
+    const ev = combat.lastEvent;
+    if (!ev) return;
+
+    if (ev.type === 'heal') {
+      playerControls.start({
+        filter: ['brightness(1)', 'brightness(1.15) hue-rotate(70deg) saturate(2)', 'brightness(1)'],
+        scale: [1, 1.08, 1],
+        transition: { duration: 0.5 },
+      });
+      return;
+    }
+
+    // attack: attacker lunges toward the opponent; target flashes + shakes (+ dies if lethal)
+    const attacker = ev.source === 'player' ? playerControls : enemyControls;
+    const target = ev.source === 'player' ? enemyControls : playerControls;
+    const lungeX = ev.source === 'player' ? -28 : 28; // player is on the right, enemy on the left
+    const shakeX = ev.source === 'player' ? [0, 8, -6, 4, 0] : [0, -8, 6, -4, 0];
+
+    attacker.start({ x: [0, lungeX, 0], transition: { duration: 0.3, times: [0, 0.45, 1] } });
+    target
+      .start({
+        x: shakeX,
+        filter: ['brightness(1)', 'brightness(2.4) sepia(1) saturate(3) hue-rotate(-30deg)', 'brightness(1)'],
+        transition: { duration: 0.4, delay: 0.12 },
+      })
+      .then(() => {
+        if (ev.lethal) {
+          target.start({ opacity: [1, 0], y: [0, 18], rotate: [0, 12], transition: { duration: 0.5 } });
+        }
+      });
+  }, [combat.lastEvent?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (logRef.current) {
@@ -62,10 +104,17 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
           {/* Enemy */}
           <div className="flex-1 flex flex-col items-center gap-1">
             <div
-              className="w-20 h-20 rounded-xl border-2 border-gray-600 flex items-center justify-center text-4xl mb-1"
+              className="w-20 h-20 rounded-xl border-2 border-gray-600 flex items-center justify-center mb-1 overflow-hidden"
               style={{ background: 'rgba(255,255,255,0.04)' }}
             >
-              {enemy.type === 'spider' ? '🕷️' : enemy.type === 'zombie' ? '🧟' : enemy.type === 'snake' ? '🐍' : '🦁'}
+              <motion.img
+                src={spriteUrl(enemy.type)}
+                alt={enemy.name}
+                animate={enemyControls}
+                className="w-full h-full object-contain"
+                style={{ imageRendering: 'auto' }}
+                draggable={false}
+              />
             </div>
             <div className="text-white text-xs font-bold">{enemy.name}</div>
             <div className="w-full h-3 bg-gray-800 rounded-sm border border-gray-600 overflow-hidden mt-0.5">
@@ -88,10 +137,16 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
           {/* Player */}
           <div className="flex-1 flex flex-col items-center gap-1">
             <div
-              className="w-20 h-20 rounded-xl border-2 border-blue-500 flex items-center justify-center text-3xl font-black text-white mb-1"
+              className="w-20 h-20 rounded-xl border-2 border-blue-500 flex items-center justify-center mb-1 overflow-hidden"
               style={{ background: 'linear-gradient(135deg,#1a3a6e,#0d1f3c)' }}
             >
-              B
+              <motion.img
+                src={spriteUrl('player')}
+                alt="Bodur"
+                animate={playerControls}
+                className="w-full h-full object-contain"
+                draggable={false}
+              />
             </div>
             <div className="text-white text-xs font-bold">Bodur</div>
             <div className="w-full h-3 bg-gray-800 rounded-sm border border-gray-600 overflow-hidden mt-0.5">
