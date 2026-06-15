@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NPC_DATA, ENEMY_DATA, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
+import { SpriteAnimator, disposeAnimatorShared } from './SpriteAnimator';
 
 export interface GameEngineCallbacks {
   onNPCInteract: (npcId: string) => void;
@@ -181,6 +182,11 @@ export class GameEngine {
 
   private npcMeshes = new Map<string, THREE.Group>();
   private enemyMeshes = new Map<string, THREE.Group>();
+
+  private playerAnimator!: SpriteAnimator;
+  private npcAnimators = new Map<string, SpriteAnimator>();
+  private enemyAnimators = new Map<string, SpriteAnimator>();
+  private elapsed = 0;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -460,6 +466,7 @@ export class GameEngine {
     this.playerGroup.position.copy(this.playerPos);
     this.playerGroup.name = 'player';
     this.scene.add(this.playerGroup);
+    this.playerAnimator = new SpriteAnimator(this.playerGroup, 1.7, 2.0);
   }
 
   private createNPCs() {
@@ -479,6 +486,10 @@ export class GameEngine {
       mesh.name = `npc_${npc.id}`;
       mesh.userData = { type: 'npc', npcId: npc.id };
       this.npcMeshes.set(npc.id, mesh);
+      this.npcAnimators.set(
+        npc.id,
+        new SpriteAnimator(mesh, isKing ? 2.0 : 1.7, isKing ? 2.4 : 2.0),
+      );
       this.scene.add(mesh);
     });
   }
@@ -498,6 +509,7 @@ export class GameEngine {
       mesh.name = `enemy_${enemy.id}`;
       mesh.userData = { type: 'enemy', enemyId: enemy.id };
       this.enemyMeshes.set(enemy.id, mesh);
+      this.enemyAnimators.set(enemy.id, new SpriteAnimator(mesh, w, h));
       this.scene.add(mesh);
     });
   }
@@ -551,21 +563,15 @@ export class GameEngine {
       }
     }
 
+    this.elapsed += delta;
     this.playerGroup.position.copy(this.playerPos);
-    this.playerGroup.position.y = Math.sin(t * 2.5) * 0.04;
 
-    // Flip player sprite left/right
-    const playerSprite = this.playerGroup.children[0] as THREE.Sprite;
-    if (playerSprite?.isSprite) {
-      const s = playerSprite.scale;
-      playerSprite.scale.set(Math.abs(s.x) * this.playerFacing, s.y, s.z);
-    }
+    const moving = this.playerTarget !== null;
+    this.playerAnimator.setFacing(this.playerFacing === -1 ? -1 : 1);
+    this.playerAnimator.setState(moving ? 'walk' : 'idle');
+    this.playerAnimator.update(delta, this.elapsed);
 
-    // Animate NPCs — gentle bob
-    this.npcMeshes.forEach((mesh, id) => {
-      const offset = NPC_DATA.findIndex(n => n.id === id);
-      mesh.position.y = Math.sin(t + offset * 1.3) * 0.04;
-    });
+    this.npcAnimators.forEach((anim) => anim.update(delta, this.elapsed));
 
     // Animate enemies
     this.enemyMeshes.forEach((mesh, id) => {
@@ -700,5 +706,9 @@ export class GameEngine {
     _texCache.forEach(t => t.dispose());
     _texCache.clear();
     if (_toonGrad) { _toonGrad.dispose(); _toonGrad = null; }
+    this.playerAnimator?.dispose();
+    this.npcAnimators.forEach((a) => a.dispose());
+    this.enemyAnimators.forEach((a) => a.dispose());
+    disposeAnimatorShared();
   }
 }
