@@ -1,0 +1,62 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "IV5HD2G-MTWvKtyIW5gsI"
+uri = "file://artifacts/bodur-rpg/public/sprites/player.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "ZwpQiQNzs9mcM1vOArA7S"
+uri = "file://artifacts/bodur-rpg/public/sprites/blacksmith.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "rOMqKfdUxZCZV-IUDG_8o"
+uri = "file://artifacts/bodur-rpg/public/sprites/healer.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "um_g1UrxaBHcuwhZeHq_Q"
+uri = "file://artifacts/bodur-rpg/public/sprites/priest.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "P8ntSHUUWhKyxggkAGzjL"
+uri = "file://artifacts/bodur-rpg/public/sprites/warrior.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "oGfKMHqjxIxArm9VVlqmD"
+uri = "file://artifacts/bodur-rpg/public/sprites/king.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "LEqPJRb7vnfntgJ3p3c9m"
+uri = "file://artifacts/bodur-rpg/public/sprites/spider.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "Y4UX6WrfMJQJkJH80tW0W"
+uri = "file://artifacts/bodur-rpg/public/sprites/zombie.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "818un_eOg9_7grxnYTGHh"
+uri = "file://artifacts/bodur-rpg/public/sprites/snake.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "jcePT8c2Fx-uL5VdkGnoW"
+uri = "file://artifacts/bodur-rpg/public/sprites/lion.png"
+type = "image"
+title = "generated_image"
