@@ -1,14 +1,14 @@
 import type { NPCData, EnemyData, Item, SkillNode, PlayerStats } from './types';
 
-export const WORLD_WIDTH = 36;
-export const WORLD_HEIGHT = 28;
+export const WORLD_WIDTH = 55;
+export const WORLD_HEIGHT = 45;
 
 export const NPC_DATA: NPCData[] = [
   {
     id: 'blacksmith',
     name: 'Goruk the Blacksmith',
     type: 'blacksmith',
-    position: { x: 14, z: 5 },
+    position: { x: 25, z: 13 },
     color: 0xCD7F32,
     roofColor: 0x5D3A1A,
     buildingColor: 0x8B4513,
@@ -34,7 +34,7 @@ export const NPC_DATA: NPCData[] = [
     id: 'healer',
     name: 'Lyria the Healer',
     type: 'healer',
-    position: { x: 20, z: 5 },
+    position: { x: 33, z: 13 },
     color: 0x81C784,
     roofColor: 0x2E7D32,
     buildingColor: 0x388E3C,
@@ -60,7 +60,7 @@ export const NPC_DATA: NPCData[] = [
     id: 'priest',
     name: 'Father Eldrin',
     type: 'priest',
-    position: { x: 26, z: 5 },
+    position: { x: 41, z: 13 },
     color: 0xFFF176,
     roofColor: 0xF9A825,
     buildingColor: 0xFDD835,
@@ -82,7 +82,7 @@ export const NPC_DATA: NPCData[] = [
     id: 'warrior',
     name: 'Bram the Warrior',
     type: 'warrior',
-    position: { x: 14, z: 17 },
+    position: { x: 25, z: 29 },
     color: 0xEF5350,
     roofColor: 0xB71C1C,
     buildingColor: 0xC62828,
@@ -95,7 +95,7 @@ export const NPC_DATA: NPCData[] = [
       ],
       [
         "A warrior's greatest weapon is his mind, Bodur. Never forget that.",
-        "I saw a pack of lions near the southern fields. Stay sharp.",
+        "I saw a pack of lions near the eastern fields. Stay sharp.",
         "Use your skill when you're cornered. It can turn the tide of battle."
       ]
     ]
@@ -104,7 +104,7 @@ export const NPC_DATA: NPCData[] = [
     id: 'king',
     name: 'King Aldric',
     type: 'king',
-    position: { x: 21, z: 14 },
+    position: { x: 34, z: 23 },
     color: 0xCE93D8,
     roofColor: 0x4A148C,
     buildingColor: 0x6A1B9A,
@@ -131,7 +131,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'spider_1',
     name: 'Giant Spider',
     type: 'spider',
-    position: { x: 28, z: 4 },
+    position: { x: 43, z: 10 },
     baseHp: 30,
     baseAttack: 8,
     baseDefense: 3,
@@ -148,7 +148,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'spider_2',
     name: 'Giant Spider',
     type: 'spider',
-    position: { x: 31, z: 7 },
+    position: { x: 47, z: 16 },
     baseHp: 30,
     baseAttack: 8,
     baseDefense: 3,
@@ -165,7 +165,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'zombie_1',
     name: 'Undead Zombie',
     type: 'zombie',
-    position: { x: 29, z: 13 },
+    position: { x: 44, z: 22 },
     baseHp: 55,
     baseAttack: 12,
     baseDefense: 6,
@@ -183,7 +183,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'zombie_2',
     name: 'Undead Zombie',
     type: 'zombie',
-    position: { x: 32, z: 16 },
+    position: { x: 48, z: 28 },
     baseHp: 55,
     baseAttack: 12,
     baseDefense: 6,
@@ -201,7 +201,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'snake_1',
     name: 'Venom Snake',
     type: 'snake',
-    position: { x: 17, z: 22 },
+    position: { x: 28, z: 37 },
     baseHp: 40,
     baseAttack: 14,
     baseDefense: 4,
@@ -218,7 +218,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'snake_2',
     name: 'Venom Snake',
     type: 'snake',
-    position: { x: 22, z: 23 },
+    position: { x: 35, z: 39 },
     baseHp: 40,
     baseAttack: 14,
     baseDefense: 4,
@@ -235,7 +235,7 @@ export const ENEMY_DATA: EnemyData[] = [
     id: 'lion_1',
     name: 'Savage Lion',
     type: 'lion',
-    position: { x: 27, z: 21 },
+    position: { x: 44, z: 35 },
     baseHp: 80,
     baseAttack: 20,
     baseDefense: 10,
