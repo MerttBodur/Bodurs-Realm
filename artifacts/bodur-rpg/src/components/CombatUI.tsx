@@ -15,14 +15,13 @@ interface CombatUIProps {
 }
 
 export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }: CombatUIProps) {
-  const enemy = ENEMY_DATA.find(e => e.id === combat.enemyId);
-  if (!enemy) return null;
-
   const logRef = useRef<HTMLDivElement>(null);
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
 
   const enemyControls = useAnimationControls();
   const playerControls = useAnimationControls();
+
+  const enemy = ENEMY_DATA.find(e => e.id === combat.enemyId);
 
   // Drive attack/hit/heal/death animations off the explicit combat event.
   // LEARNING HANDOFF #2: the lunge + hit-react keyframes below define combat "feel".
@@ -64,6 +63,8 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
       logRef.current.scrollTop = logRef.current.scrollHeight;
     }
   }, [combat.log]);
+
+  if (!enemy) return null;
 
   const enemyHpPct = Math.max(0, (combat.enemyHp / combat.enemyMaxHp) * 100);
   const playerHpPct = Math.max(0, (player.hp / player.maxHp) * 100);
