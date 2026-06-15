@@ -9,6 +9,7 @@ export interface GameEngineCallbacks {
 
 const PLAYER_START = { x: 9, z: 22 };
 const MOVE_SPEED = 6.0;
+const AGGRO_RADIUS = 6.0;
 const WALK_MIN_X = 5;
 const WALK_MAX_X = WORLD_WIDTH - 5;
 const WALK_MIN_Z = 5;
@@ -545,8 +546,6 @@ export class GameEngine {
   }
 
   private update(delta: number) {
-    const t = Date.now() * 0.0015;
-
     // Move player
     if (this.playerTarget) {
       const dir = new THREE.Vector3().subVectors(this.playerTarget, this.playerPos);
@@ -573,23 +572,31 @@ export class GameEngine {
 
     this.npcAnimators.forEach((anim) => anim.update(delta, this.elapsed));
 
-    // Animate enemies
-    this.enemyMeshes.forEach((mesh, id) => {
-      if (this.defeatedEnemyIds.has(id)) return;
-      const ed = ENEMY_DATA.find(e => e.id === id);
+    // Animate enemies — idle, or aggro when the player is close; remove when death is done.
+    this.enemyAnimators.forEach((anim, id) => {
+      const ed = ENEMY_DATA.find((e) => e.id === id);
       if (!ed) return;
-      const offset = ENEMY_DATA.indexOf(ed);
 
-      if (ed.type === 'spider') {
-        mesh.position.y = Math.abs(Math.sin(t * 3.5 + offset)) * 0.08;
-      } else if (ed.type === 'snake') {
-        mesh.position.z = ed.position.z + Math.sin(t * 1.8 + offset) * 0.38;
-      } else if (ed.type === 'lion') {
-        mesh.position.y = Math.sin(t * 1.4 + offset) * 0.05;
-      } else {
-        // zombie shamble
-        mesh.position.y = Math.abs(Math.sin(t * 0.8 + offset)) * 0.06;
+      if (this.defeatedEnemyIds.has(id)) {
+        anim.update(delta, this.elapsed);
+        if (anim.isDeadDone()) {
+          const mesh = this.enemyMeshes.get(id);
+          if (mesh) {
+            this.scene.remove(mesh);
+            this.enemyMeshes.delete(id);
+          }
+          anim.dispose();
+          this.enemyAnimators.delete(id);
+        }
+        return;
       }
+
+      const dx = this.playerPos.x - ed.position.x;
+      const dz = this.playerPos.z - ed.position.z;
+      const near = Math.hypot(dx, dz) < AGGRO_RADIUS;
+      anim.setFacing(dx >= 0 ? 1 : -1);
+      anim.setState(near ? 'aggro' : 'idle');
+      anim.update(delta, this.elapsed);
     });
 
     this.updateCameraPosition();
@@ -680,17 +687,9 @@ export class GameEngine {
 
   public removeEnemy(enemyId: string) {
     this.defeatedEnemyIds.add(enemyId);
-    const mesh = this.enemyMeshes.get(enemyId);
-    if (!mesh) return;
-    let frame = 0;
-    const sink = () => {
-      frame++;
-      mesh.position.y -= 0.07;
-      mesh.scale.setScalar(Math.max(0, 1 - frame * 0.05));
-      if (frame < 20) requestAnimationFrame(sink);
-      else this.scene.remove(mesh);
-    };
-    sink();
+    // The death animation + scene removal are handled by the enemy's SpriteAnimator
+    // in the update loop (state 'dead' -> isDeadDone -> remove).
+    this.enemyAnimators.get(enemyId)?.setState('dead');
   }
 
   public getPlayerPosition(): { x: number; z: number } {
