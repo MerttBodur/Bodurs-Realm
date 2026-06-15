@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Bodur's Quest — Isometric RPG"
+version = "1.0.0"
+id = "artifacts/bodur-rpg"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19425
+
+[services.development]
+run = "pnpm --filter @workspace/bodur-rpg run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/bodur-rpg", "run", "build" ]
+publicDir = "artifacts/bodur-rpg/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19425"
+BASE_PATH = "/"
