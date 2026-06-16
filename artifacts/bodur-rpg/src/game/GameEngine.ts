@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { NPC_DATA, ENEMY_DATA, WORLD_WIDTH, WORLD_HEIGHT } from './constants';
-import { SpriteAnimator, disposeAnimatorShared } from './SpriteAnimator';
 
 export interface GameEngineCallbacks {
   onNPCInteract: (npcId: string) => void;
@@ -43,6 +42,49 @@ function darkenColor(hex: number, factor: number): number {
   const b = Math.round((hex & 0xff) * factor);
   return (r << 16) | (g << 8) | b;
 }
+
+function phaseFromId(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  return ((hash % 1000) / 1000) * Math.PI * 2;
+}
+
+function addInteractionHitbox(
+  group: THREE.Group,
+  userData: Record<string, string>,
+  width: number,
+  height: number,
+  depth: number,
+) {
+  const hitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, depth),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitbox.position.y = height / 2;
+  hitbox.userData = userData;
+  group.add(hitbox);
+}
+
+function disposeObject(object: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+
+  object.traverse(child => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    const material = mesh.material;
+    if (Array.isArray(material)) {
+      material.forEach(mat => materials.add(mat));
+    } else if (material) {
+      materials.add(material);
+    }
+  });
+
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+}
+
 function addOutline(group: THREE.Group, thickness = 0.05) {
   const mat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
   const pending: THREE.Mesh[] = [];
@@ -55,44 +97,164 @@ function addOutline(group: THREE.Group, thickness = 0.05) {
   });
 }
 
-// ─── Sprite character factory ────────────────────────────────────────────────
-const _loader = new THREE.TextureLoader();
-const _texCache = new Map<string, THREE.Texture>();
-
-function loadTex(path: string): THREE.Texture {
-  if (_texCache.has(path)) return _texCache.get(path)!;
-  const tex = _loader.load(path);
-  _texCache.set(path, tex);
-  return tex;
-}
-
-const BASE = import.meta.env.BASE_URL ?? '/';
-
-function spriteOf(name: string): string {
-  return BASE.replace(/\/$/, '') + '/sprites/' + name + '.png';
-}
-
-function createSprite(spriteName: string, w: number, h: number): THREE.Group {
+// ─── Voxel character factories ───────────────────────────────────────────────
+function createVoxelCharacter(bodyColor: number, headColor: number, scale = 1): THREE.Group {
   const group = new THREE.Group();
-  const mat = new THREE.SpriteMaterial({
-    map: loadTex(spriteOf(spriteName)),
-    transparent: true,
-    depthWrite: false,
+
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.52 * scale, 0.36 * scale, 0.34 * scale), tm(bodyColor));
+  legs.position.y = 0.18 * scale;
+  legs.castShadow = true;
+  group.add(legs);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.64 * scale, 0.52 * scale, 0.38 * scale), tm(bodyColor));
+  body.position.y = 0.62 * scale;
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.60 * scale, 0.56 * scale, 0.56 * scale), tm(headColor));
+  head.position.y = 1.14 * scale;
+  head.castShadow = true;
+  group.add(head);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0a00 });
+  const eyeGeo = new THREE.BoxGeometry(0.09 * scale, 0.09 * scale, 0.06 * scale);
+  [-0.13, 0.13].forEach(xo => {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(xo * scale, 1.18 * scale, 0.28 * scale);
+    group.add(eye);
   });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(w, h, 1);
-  // Place center at h/2 so bottom touches ground
-  sprite.position.y = h / 2;
-  group.add(sprite);
+
+  addOutline(group, 0.06);
+  return group;
+}
+
+function createKingCharacter(): THREE.Group {
+  const group = createVoxelCharacter(0x4A1080, 0xF0C080);
+  const crownMat = tm(0xD4AF00);
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.62), crownMat);
+  crown.position.y = 1.50;
+  group.add(crown);
+  const peakGeo = new THREE.BoxGeometry(0.14, 0.22, 0.12);
+  [-0.18, 0, 0.18].forEach(xo => {
+    const peak = new THREE.Mesh(peakGeo, crownMat);
+    peak.position.set(xo, 1.69, 0);
+    group.add(peak);
+  });
+  return group;
+}
+
+function createSpider(color: number): THREE.Group {
+  const group = new THREE.Group();
+  const mat = tm(color);
+  const redMat = tm(0xCC0000);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.38, 0.54), mat);
+  body.position.y = 0.28;
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.34), mat);
+  head.position.set(0.50, 0.32, 0);
+  group.add(head);
+
+  const eyeGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+  [-0.09, 0.09].forEach(xo => {
+    const eye = new THREE.Mesh(eyeGeo, redMat);
+    eye.position.set(0.65 + xo * 0.5, 0.42, 0.14);
+    group.add(eye);
+  });
+
+  const legMat = tm(color);
+  for (let i = 0; i < 4; i++) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.07), legMat);
+    const side = i < 2 ? 1 : -1;
+    const fore = i % 2 === 0 ? 0.16 : -0.16;
+    leg.position.set(side * 0.46, 0.22, fore);
+    leg.rotation.z = side * 0.45;
+    group.add(leg);
+  }
+
+  addOutline(group, 0.06);
+  return group;
+}
+
+function createSnake(color: number): THREE.Group {
+  const group = new THREE.Group();
+  const mat = tm(color);
+  const scaleColor = Math.round(color * 0.7);
+
+  const segData = [
+    { w: 0.28, h: 0.22, d: 0.22, x: 0, z: 0 },
+    { w: 0.24, h: 0.20, d: 0.20, x: 0.28, z: 0.06 },
+    { w: 0.22, h: 0.18, d: 0.18, x: 0.52, z: 0.14 },
+    { w: 0.20, h: 0.16, d: 0.16, x: 0.73, z: 0.2 },
+    { w: 0.16, h: 0.14, d: 0.14, x: 0.9, z: 0.24 },
+  ];
+  segData.forEach(s => {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), mat);
+    seg.position.set(s.x, 0.15, s.z);
+    seg.castShadow = true;
+    group.add(seg);
+  });
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.26), tm(scaleColor));
+  head.position.set(-0.3, 0.2, 0);
+  group.add(head);
+
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07),
+    new THREE.MeshBasicMaterial({ color: 0xFFFF00 }));
+  eye.position.set(-0.38, 0.27, 0.12);
+  group.add(eye);
+
+  addOutline(group, 0.06);
+  return group;
+}
+
+function createLion(color: number): THREE.Group {
+  const group = new THREE.Group();
+  const bodyMat = tm(color);
+  const maneMat = tm(0x6B3200);
+  const darkMat = tm(Math.round(color * 0.6));
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.52, 0.48), bodyMat);
+  body.position.y = 0.46;
+  body.castShadow = true;
+  group.add(body);
+
+  [[0.26, 0.14], [0.26, -0.14], [-0.26, 0.14], [-0.26, -0.14]].forEach(([xo, zo]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.36, 0.20), bodyMat);
+    leg.position.set(xo, 0.20, zo);
+    group.add(leg);
+  });
+
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.66), maneMat);
+  mane.position.set(0.56, 0.65, 0);
+  group.add(mane);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.50, 0.50), bodyMat);
+  head.position.set(0.56, 0.65, 0);
+  head.renderOrder = 1;
+  group.add(head);
+
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.22), darkMat);
+  snout.position.set(0.82, 0.56, 0);
+  group.add(snout);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.56), bodyMat);
+  tail.position.set(-0.68, 0.60, 0);
+  tail.rotation.z = -0.6;
+  group.add(tail);
+
+  addOutline(group, 0.055);
   return group;
 }
 
 // ─── World props (3D, unchanged) ─────────────────────────────────────────────
 function createTree(scale = 1.0, darkFactor = 1.0): THREE.Group {
   const group = new THREE.Group();
-  const trunkC = darkenColor(0x3A2510, darkFactor);
-  const leaf1C = darkenColor(0x1E4A18, darkFactor);
-  const leaf2C = darkenColor(0x153A10, darkFactor);
+  const trunkC = darkenColor(0x5A3A1B, darkFactor);
+  const leaf1C = darkenColor(0x2F6B26, darkFactor);
+  const leaf2C = darkenColor(0x24521C, darkFactor);
 
   const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.38 * scale, 0.90 * scale, 0.38 * scale), tmFlat(trunkC));
   trunk.position.y = 0.45 * scale;
@@ -120,30 +282,30 @@ function createTree(scale = 1.0, darkFactor = 1.0): THREE.Group {
 function createBuilding(wallColor: number, roofColor: number, w: number, h: number, d: number): THREE.Group {
   const group = new THREE.Group();
 
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tm(darkenColor(wallColor, 0.72)));
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tm(darkenColor(wallColor, 0.9)));
   wall.position.y = h / 2;
   wall.castShadow = true;
   wall.receiveShadow = true;
   group.add(wall);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.30, d + 0.3), tm(darkenColor(roofColor, 0.62)));
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.30, d + 0.3), tm(darkenColor(roofColor, 0.82)));
   roof.position.y = h + 0.15;
   roof.castShadow = true;
   group.add(roof);
 
-  const roofPeak = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 0.48, d * 0.7), tm(darkenColor(roofColor, 0.52)));
+  const roofPeak = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 0.48, d * 0.7), tm(darkenColor(roofColor, 0.72)));
   roofPeak.position.y = h + 0.54;
   group.add(roofPeak);
 
-  const roofTip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.35, 0.28, d * 0.35), tm(darkenColor(roofColor, 0.42)));
+  const roofTip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.35, 0.28, d * 0.35), tm(darkenColor(roofColor, 0.62)));
   roofTip.position.y = h + 0.88;
   group.add(roofTip);
 
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.06), tm(0x2A1808));
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.06), tm(0x4A2A12));
   door.position.set(0, 0.34, d / 2 + 0.02);
   group.add(door);
 
-  const win = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.06), tm(0x6888A8));
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.06), tm(0x9EC7DC));
   win.position.set(0.65, h * 0.6, d / 2 + 0.02);
   group.add(win);
 
@@ -152,7 +314,7 @@ function createBuilding(wallColor: number, roofColor: number, w: number, h: numb
 }
 
 function createRock(size: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.65, size * 0.9), tm(0x2A2A28));
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.65, size * 0.9), tm(0x56564F));
   mesh.rotation.y = Math.random() * Math.PI;
   mesh.castShadow = true;
   return mesh;
@@ -180,14 +342,10 @@ export class GameEngine {
   private playerPos: THREE.Vector3;
   private playerTarget: THREE.Vector3 | null = null;
   private playerFacing = 1; // 1=right, -1=left
+  private elapsed = 0;
 
   private npcMeshes = new Map<string, THREE.Group>();
   private enemyMeshes = new Map<string, THREE.Group>();
-
-  private playerAnimator!: SpriteAnimator;
-  private npcAnimators = new Map<string, SpriteAnimator>();
-  private enemyAnimators = new Map<string, SpriteAnimator>();
-  private elapsed = 0;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -206,9 +364,9 @@ export class GameEngine {
     const h = canvas.clientHeight || 600;
 
     this.scene = new THREE.Scene();
-    // Visible dark-green atmosphere — not pitch black
-    this.scene.background = new THREE.Color(0x243C1C);
-    this.scene.fog = new THREE.Fog(0x243C1C, 50, 105);
+    // Lighter green atmosphere
+    this.scene.background = new THREE.Color(0x5E7F4F);
+    this.scene.fog = new THREE.Fog(0x5E7F4F, 65, 135);
 
     const aspect = w / h;
     this.camera = new THREE.OrthographicCamera(
@@ -240,11 +398,11 @@ export class GameEngine {
   // ── Lights — visibly bright with DST moody tones ──────────────────────────
   private setupLights() {
     // Strong ambient so everything is readable
-    const ambient = new THREE.AmbientLight(0x8AAA78, 1.0);
+    const ambient = new THREE.AmbientLight(0xD9EBC2, 1.55);
     this.scene.add(ambient);
 
     // Warm directional from above-front
-    const sun = new THREE.DirectionalLight(0xF0D890, 1.5);
+    const sun = new THREE.DirectionalLight(0xFFF0B8, 1.85);
     sun.position.set(14, 40, 20);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -258,7 +416,7 @@ export class GameEngine {
     this.scene.add(sun);
 
     // Cool-green bounce fill
-    const fill = new THREE.DirectionalLight(0x3A6030, 0.45);
+    const fill = new THREE.DirectionalLight(0x8DB879, 0.72);
     fill.position.set(-10, 12, -10);
     this.scene.add(fill);
   }
@@ -270,10 +428,10 @@ export class GameEngine {
 
     // Ground slab with visible sides
     const groundMats = [
-      tmFlat(0x223A1A), tmFlat(0x223A1A),
-      tmFlat(0x2A4820), // top
-      tmFlat(0x0E1A08),
-      tmFlat(0x223A1A), tmFlat(0x223A1A),
+      tmFlat(0x4A7037), tmFlat(0x4A7037),
+      tmFlat(0x557D3D), // top
+      tmFlat(0x294018),
+      tmFlat(0x4A7037), tmFlat(0x4A7037),
     ];
     const groundSlab = new THREE.Mesh(new THREE.BoxGeometry(WW, 0.55, WH), groundMats);
     groundSlab.position.set(WW / 2, -0.275, WH / 2);
@@ -281,21 +439,21 @@ export class GameEngine {
     this.scene.add(groundSlab);
 
     // Forest zone
-    const forestZone = new THREE.Mesh(new THREE.PlaneGeometry(22, WH), tmFlat(0x1E3A15));
+    const forestZone = new THREE.Mesh(new THREE.PlaneGeometry(22, WH), tmFlat(0x477236));
     forestZone.rotation.x = -Math.PI / 2;
     forestZone.position.set(11, 0.001, WH / 2);
     forestZone.receiveShadow = true;
     this.scene.add(forestZone);
 
     // Village zone
-    const villageZone = new THREE.Mesh(new THREE.PlaneGeometry(WW - 22, WH), tmFlat(0x284A1C));
+    const villageZone = new THREE.Mesh(new THREE.PlaneGeometry(WW - 22, WH), tmFlat(0x5A843D));
     villageZone.rotation.x = -Math.PI / 2;
     villageZone.position.set(22 + (WW - 22) / 2, 0.001, WH / 2);
     villageZone.receiveShadow = true;
     this.scene.add(villageZone);
 
     // Danger zone (eastern area)
-    const dangerZ = new THREE.Mesh(new THREE.PlaneGeometry(20, WH - 8), tmFlat(0x223818));
+    const dangerZ = new THREE.Mesh(new THREE.PlaneGeometry(20, WH - 8), tmFlat(0x506F32));
     dangerZ.rotation.x = -Math.PI / 2;
     dangerZ.position.set(38, 0.002, WH / 2);
     this.scene.add(dangerZ);
@@ -304,7 +462,7 @@ export class GameEngine {
     [[8, 20, 4, 3], [14, 12, 3, 4], [30, 18, 5, 3], [40, 28, 4, 4],
       [22, 35, 5, 3], [45, 12, 4, 4], [35, 10, 3, 3], [16, 30, 4, 3]]
       .forEach(([px, pz, pw, pd]) => {
-        const patch = makeGroundPatch(pw, pd, 0x162810);
+        const patch = makeGroundPatch(pw, pd, 0x2E4B1F);
         patch.position.set(px, 0.003, pz);
         this.scene.add(patch);
       });
@@ -330,7 +488,7 @@ export class GameEngine {
     this.scene.add(this.hoverMesh);
 
     // Paths
-    const pathMat = tmFlat(0x3C3220);
+    const pathMat = tmFlat(0x6B5A36);
     const pathV = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 30), pathMat);
     pathV.rotation.x = -Math.PI / 2;
     pathV.position.set(32, 0.004, 22);
@@ -422,7 +580,7 @@ export class GameEngine {
     const WH = WORLD_HEIGHT;
 
     // Solid dark backdrop walls
-    const wallMat = tmFlat(0x0E1C0A);
+    const wallMat = tmFlat(0x223718);
     const wallN = new THREE.Mesh(new THREE.BoxGeometry(WW + 24, 18, 12), wallMat);
     wallN.position.set(WW / 2, 7, -7);
     this.scene.add(wallN);
@@ -443,74 +601,66 @@ export class GameEngine {
 
     for (let x = 0; x <= WW; x += STEP) {
       const s = scales[ti++ % scales.length];
-      const t1 = createTree(s, 0.7);
+      const t1 = createTree(s, 0.85);
       t1.position.set(x + (Math.random() - 0.5) * 0.9, 0, 1.5 + (Math.random() - 0.5));
       this.scene.add(t1);
-      const t2 = createTree(s, 0.7);
+      const t2 = createTree(s, 0.85);
       t2.position.set(x + (Math.random() - 0.5) * 0.9, 0, WH - 1.5 + (Math.random() - 0.5));
       this.scene.add(t2);
     }
     for (let z = 5; z < WH - 5; z += STEP) {
       const s = scales[ti++ % scales.length];
-      const t1 = createTree(s, 0.7);
+      const t1 = createTree(s, 0.85);
       t1.position.set(1.5 + (Math.random() - 0.5), 0, z + (Math.random() - 0.5) * 0.9);
       this.scene.add(t1);
-      const t2 = createTree(s, 0.7);
+      const t2 = createTree(s, 0.85);
       t2.position.set(WW - 1.5 + (Math.random() - 0.5), 0, z + (Math.random() - 0.5) * 0.9);
       this.scene.add(t2);
     }
   }
 
-  // ── Characters (sprites) ─────────────────────────────────────────────────────
+  // ── Characters (voxel blocks) ────────────────────────────────────────────────
   private createPlayer() {
-    this.playerGroup = createSprite('player', 1.7, 2.0);
+    this.playerGroup = createVoxelCharacter(0x1A4A90, 0xD4904A);
     this.playerGroup.position.copy(this.playerPos);
     this.playerGroup.name = 'player';
     this.scene.add(this.playerGroup);
-    this.playerAnimator = new SpriteAnimator(this.playerGroup, 1.7, 2.0);
   }
 
   private createNPCs() {
-    const spriteNames: Record<string, string> = {
-      blacksmith: 'blacksmith',
-      healer: 'healer',
-      priest: 'priest',
-      warrior: 'warrior',
-      king: 'king',
-    };
-
     NPC_DATA.forEach(npc => {
-      const name = spriteNames[npc.type] ?? 'blacksmith';
-      const isKing = npc.type === 'king';
-      const mesh = createSprite(name, isKing ? 2.0 : 1.7, isKing ? 2.4 : 2.0);
+      const mesh = npc.type === 'king'
+        ? createKingCharacter()
+        : createVoxelCharacter(npc.color, 0xC8804A);
       mesh.position.set(npc.position.x, 0, npc.position.z);
       mesh.name = `npc_${npc.id}`;
       mesh.userData = { type: 'npc', npcId: npc.id };
-      this.npcMeshes.set(npc.id, mesh);
-      this.npcAnimators.set(
-        npc.id,
-        new SpriteAnimator(mesh, isKing ? 2.0 : 1.7, isKing ? 2.4 : 2.0),
+      addInteractionHitbox(
+        mesh,
+        { type: 'npc', npcId: npc.id },
+        npc.type === 'king' ? 2.2 : 1.55,
+        npc.type === 'king' ? 2.4 : 1.8,
+        npc.type === 'king' ? 1.8 : 1.35,
       );
+      this.npcMeshes.set(npc.id, mesh);
       this.scene.add(mesh);
     });
   }
 
   private createEnemies() {
-    const spriteSize: Record<string, [number, number]> = {
-      spider:  [2.0, 1.6],
-      zombie:  [1.7, 2.1],
-      snake:   [2.2, 1.5],
-      lion:    [2.4, 2.0],
-    };
-
     ENEMY_DATA.forEach(enemy => {
-      const [w, h] = spriteSize[enemy.type] ?? [1.8, 2.0];
-      const mesh = createSprite(enemy.type, w, h);
+      let mesh: THREE.Group;
+      switch (enemy.type) {
+        case 'spider': mesh = createSpider(enemy.color); break;
+        case 'snake': mesh = createSnake(enemy.color); break;
+        case 'lion': mesh = createLion(enemy.color); break;
+        default: mesh = createVoxelCharacter(enemy.color, 0x88A060); // zombie
+      }
       mesh.position.set(enemy.position.x, 0, enemy.position.z);
       mesh.name = `enemy_${enemy.id}`;
       mesh.userData = { type: 'enemy', enemyId: enemy.id };
+      addInteractionHitbox(mesh, { type: 'enemy', enemyId: enemy.id }, 1.8, 1.6, 1.5);
       this.enemyMeshes.set(enemy.id, mesh);
-      this.enemyAnimators.set(enemy.id, new SpriteAnimator(mesh, w, h));
       this.scene.add(mesh);
     });
   }
@@ -557,46 +707,33 @@ export class GameEngine {
         dir.normalize();
         const step = Math.min(MOVE_SPEED * delta, dist);
         this.playerPos.addScaledVector(dir, step);
-        // Flip sprite to face movement direction
+        // Turn the block character toward horizontal movement.
         if (dir.x !== 0) this.playerFacing = dir.x > 0 ? 1 : -1;
       }
     }
 
     this.elapsed += delta;
-    this.playerGroup.position.copy(this.playerPos);
-
     const moving = this.playerTarget !== null;
-    this.playerAnimator.setFacing(this.playerFacing === -1 ? -1 : 1);
-    this.playerAnimator.setState(moving ? 'walk' : 'idle');
-    this.playerAnimator.update(delta, this.elapsed);
+    const playerBob = Math.sin(this.elapsed * (moving ? 11 : 2.2)) * (moving ? 0.055 : 0.02);
+    this.playerGroup.position.set(this.playerPos.x, playerBob, this.playerPos.z);
+    this.playerGroup.rotation.y += ((this.playerFacing === 1 ? 0.28 : -0.28) - this.playerGroup.rotation.y) * 0.15;
+    this.playerGroup.rotation.z = Math.sin(this.elapsed * (moving ? 9 : 1.8)) * (moving ? 0.035 : 0.01);
 
-    this.npcAnimators.forEach((anim) => anim.update(delta, this.elapsed));
+    this.npcMeshes.forEach((mesh, id) => {
+      mesh.position.y = Math.sin(this.elapsed * 1.7 + phaseFromId(id)) * 0.018;
+    });
 
-    // Animate enemies — idle, or aggro when the player is close; remove when death is done.
-    this.enemyAnimators.forEach((anim, id) => {
+    // Animate enemies in place; defeated enemies are removed by removeEnemy().
+    this.enemyMeshes.forEach((mesh, id) => {
       const ed = ENEMY_DATA.find((e) => e.id === id);
       if (!ed) return;
-
-      if (this.defeatedEnemyIds.has(id)) {
-        anim.update(delta, this.elapsed);
-        if (anim.isDeadDone()) {
-          const mesh = this.enemyMeshes.get(id);
-          if (mesh) {
-            this.scene.remove(mesh);
-            this.enemyMeshes.delete(id);
-          }
-          anim.dispose();
-          this.enemyAnimators.delete(id);
-        }
-        return;
-      }
 
       const dx = this.playerPos.x - ed.position.x;
       const dz = this.playerPos.z - ed.position.z;
       const near = Math.hypot(dx, dz) < AGGRO_RADIUS;
-      anim.setFacing(dx >= 0 ? 1 : -1);
-      anim.setState(near ? 'aggro' : 'idle');
-      anim.update(delta, this.elapsed);
+      const phase = phaseFromId(id);
+      mesh.position.y = Math.sin(this.elapsed * (near ? 5.5 : 1.8) + phase) * (near ? 0.055 : 0.018);
+      mesh.rotation.z = near ? Math.sin(this.elapsed * 5 + phase) * 0.08 : 0;
     });
 
     this.updateCameraPosition();
@@ -687,9 +824,12 @@ export class GameEngine {
 
   public removeEnemy(enemyId: string) {
     this.defeatedEnemyIds.add(enemyId);
-    // The death animation + scene removal are handled by the enemy's SpriteAnimator
-    // in the update loop (state 'dead' -> isDeadDone -> remove).
-    this.enemyAnimators.get(enemyId)?.setState('dead');
+    const mesh = this.enemyMeshes.get(enemyId);
+    if (!mesh) return;
+
+    this.scene.remove(mesh);
+    disposeObject(mesh);
+    this.enemyMeshes.delete(enemyId);
   }
 
   public getPlayerPosition(): { x: number; z: number } {
@@ -701,13 +841,8 @@ export class GameEngine {
     this.canvas.removeEventListener('click', this.handleClick);
     this.canvas.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('resize', this.handleResize);
+    disposeObject(this.scene);
     this.renderer.dispose();
-    _texCache.forEach(t => t.dispose());
-    _texCache.clear();
     if (_toonGrad) { _toonGrad.dispose(); _toonGrad = null; }
-    this.playerAnimator?.dispose();
-    this.npcAnimators.forEach((a) => a.dispose());
-    this.enemyAnimators.forEach((a) => a.dispose());
-    disposeAnimatorShared();
   }
 }

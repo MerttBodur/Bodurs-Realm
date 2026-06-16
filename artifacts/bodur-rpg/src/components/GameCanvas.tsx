@@ -80,6 +80,7 @@ export function GameCanvas() {
   const [combat, setCombat] = useState<CombatState | null>(null);
   const [dialogNpcId, setDialogNpcId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<string[]>([]);
+  const isGameActive = screen !== 'title';
 
   const notify = useCallback((msg: string) => {
     setNotifications(prev => [...prev, msg]);
@@ -88,7 +89,7 @@ export function GameCanvas() {
 
   // Init Three.js engine after title screen dismissed
   useEffect(() => {
-    if (screen !== 'world' && screen !== 'combat' && screen !== 'dialog') return;
+    if (!isGameActive) return;
     if (!canvasRef.current || engineRef.current) return;
 
     const engine = new GameEngine(canvasRef.current, {
@@ -122,7 +123,7 @@ export function GameCanvas() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [screen]);
+  }, [isGameActive]);
 
   const handleCombatAction = useCallback((action: 'basic' | 'heavy' | 'skill' | 'flee' | 'item', itemId?: string) => {
     if (!combat) return;

@@ -1,10 +1,111 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 import { ENEMY_DATA, ITEMS } from '../game/constants';
-import type { CombatState, PlayerStats, InventoryItem } from '../game/types';
+import type { CombatState, EnemyType, PlayerStats, InventoryItem } from '../game/types';
 
-const SPRITE_BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
-const spriteUrl = (name: string) => `${SPRITE_BASE}/sprites/${name}.png`;
+function colorToHex(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+function shadeColor(color: number, factor: number): string {
+  const r = Math.max(0, Math.min(255, Math.round(((color >> 16) & 0xff) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(((color >> 8) & 0xff) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round((color & 0xff) * factor)));
+  return colorToHex((r << 16) | (g << 8) | b);
+}
+
+type CombatFigureVariant = EnemyType | 'player';
+
+function CombatFigure({
+  variant,
+  color,
+  animate,
+}: {
+  variant: CombatFigureVariant;
+  color: number;
+  animate: ReturnType<typeof useAnimationControls>;
+}) {
+  const base = colorToHex(color);
+  const light = shadeColor(color, 1.22);
+  const dark = shadeColor(color, 0.62);
+  const outline = '0 0 0 2px rgba(0,0,0,0.82)';
+
+  if (variant === 'spider') {
+    return (
+      <motion.div animate={animate} className="relative h-16 w-16" style={{ transformOrigin: '50% 70%' }}>
+        {[0, 1, 2, 3].map(i => (
+          <div
+            key={`l-${i}`}
+            className="absolute h-2 w-9 rounded-sm"
+            style={{
+              left: i < 2 ? 4 : 26,
+              top: 26 + (i % 2) * 8,
+              background: dark,
+              boxShadow: outline,
+              transform: `rotate(${i < 2 ? -24 : 24}deg)`,
+            }}
+          />
+        ))}
+        <div className="absolute h-5 w-5 rounded-sm" style={{ left: 50, top: 24, background: base, boxShadow: outline }} />
+        <div className="absolute h-8 w-11 rounded-md" style={{ left: 12, top: 20, background: base, boxShadow: outline }} />
+        <div className="absolute h-1.5 w-1.5 rounded-sm bg-red-500" style={{ left: 56, top: 30 }} />
+      </motion.div>
+    );
+  }
+
+  if (variant === 'snake') {
+    return (
+      <motion.div animate={animate} className="relative h-16 w-16" style={{ transformOrigin: '50% 70%' }}>
+        {[0, 1, 2, 3, 4].map(i => (
+          <div
+            key={`s-${i}`}
+            className="absolute rounded-sm"
+            style={{
+              left: 10 + i * 8,
+              top: 34 - Math.sin(i) * 4,
+              width: 16 - i,
+              height: 12 - i * 0.8,
+              background: i === 0 ? light : base,
+              boxShadow: outline,
+            }}
+          />
+        ))}
+        <div className="absolute h-1.5 w-1.5 rounded-sm bg-yellow-300" style={{ left: 8, top: 35 }} />
+      </motion.div>
+    );
+  }
+
+  if (variant === 'lion') {
+    return (
+      <motion.div animate={animate} className="relative h-16 w-16" style={{ transformOrigin: '50% 78%' }}>
+        <div className="absolute h-5 w-2 rounded-sm" style={{ left: 12, top: 24, background: dark, boxShadow: outline, transform: 'rotate(-28deg)' }} />
+        <div className="absolute h-7 w-10 rounded-sm" style={{ left: 13, top: 21, background: base, boxShadow: outline }} />
+        {[17, 39].map(left => (
+          <div key={left} className="absolute h-4 w-2 rounded-sm" style={{ left, top: 45, background: dark, boxShadow: outline }} />
+        ))}
+        <div className="absolute h-8 w-8 rounded-sm" style={{ left: 37, top: 17, background: '#6b3200', boxShadow: outline }} />
+        <div className="absolute h-5 w-5 rounded-sm" style={{ left: 42, top: 21, background: light, boxShadow: outline }} />
+      </motion.div>
+    );
+  }
+
+  const isPlayer = variant === 'player';
+  const body = isPlayer ? '#1a4a90' : base;
+  const head = isPlayer ? '#d4904a' : '#88a060';
+
+  return (
+    <motion.div animate={animate} className="relative h-16 w-16" style={{ transformOrigin: '50% 84%' }}>
+      <div className="absolute h-4 w-6 rounded-sm" style={{ left: 20, top: 42, background: dark, boxShadow: outline }} />
+      <div className="absolute h-6 w-8 rounded-sm" style={{ left: 18, top: 22, background: body, boxShadow: outline }} />
+      <div className="absolute h-7 w-7 rounded-sm" style={{ left: 19, top: 7, background: head, boxShadow: outline }} />
+      <div className="absolute h-1.5 w-1.5 rounded-sm bg-black" style={{ left: 25, top: 18 }} />
+      <div className="absolute h-1.5 w-1.5 rounded-sm bg-black" style={{ left: 35, top: 18 }} />
+      {isPlayer && (
+        <div className="absolute h-3 w-4 rounded-sm" style={{ left: 15, top: 28, background: shadeColor(0x1A4A90, 1.35), boxShadow: outline }} />
+      )}
+    </motion.div>
+  );
+}
 
 interface CombatUIProps {
   combat: CombatState;
@@ -78,19 +179,19 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
   const isResult = combat.phase === 'result';
 
   const enemyColor: Record<string, string> = {
-    spider: 'from-gray-900 to-gray-700',
-    zombie: 'from-green-900 to-green-700',
-    snake: 'from-teal-900 to-teal-700',
-    lion: 'from-orange-900 to-orange-700',
+    spider: 'from-stone-700 to-stone-500',
+    zombie: 'from-green-700 to-lime-600',
+    snake: 'from-teal-700 to-emerald-600',
+    lion: 'from-amber-700 to-orange-500',
   };
 
-  const gradient = enemyColor[enemy.type] ?? 'from-gray-900 to-gray-700';
+  const gradient = enemyColor[enemy.type] ?? 'from-stone-700 to-stone-500';
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.75)' }}>
+    <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(21,34,18,0.62)' }}>
       <div
         className="w-full max-w-xl mx-4 rounded-xl border border-gray-500 overflow-hidden flex flex-col"
-        style={{ background: 'linear-gradient(180deg, #0a0f1e 0%, #050810 100%)', maxHeight: '90vh' }}
+        style={{ background: 'linear-gradient(180deg, #182414 0%, #0d160c 100%)', maxHeight: '90vh' }}
       >
         {/* Header */}
         <div className={`flex items-center gap-3 px-5 py-3 bg-gradient-to-r ${gradient}`}>
@@ -108,14 +209,7 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
               className="w-20 h-20 rounded-xl border-2 border-gray-600 flex items-center justify-center mb-1 overflow-hidden"
               style={{ background: 'rgba(255,255,255,0.04)' }}
             >
-              <motion.img
-                src={spriteUrl(enemy.type)}
-                alt={enemy.name}
-                animate={enemyControls}
-                className="w-full h-full object-contain"
-                style={{ imageRendering: 'auto' }}
-                draggable={false}
-              />
+              <CombatFigure variant={enemy.type} color={enemy.color} animate={enemyControls} />
             </div>
             <div className="text-white text-xs font-bold">{enemy.name}</div>
             <div className="w-full h-3 bg-gray-800 rounded-sm border border-gray-600 overflow-hidden mt-0.5">
@@ -141,13 +235,7 @@ export function CombatUI({ combat, player, inventory, unlockedSkills, onAction }
               className="w-20 h-20 rounded-xl border-2 border-blue-500 flex items-center justify-center mb-1 overflow-hidden"
               style={{ background: 'linear-gradient(135deg,#1a3a6e,#0d1f3c)' }}
             >
-              <motion.img
-                src={spriteUrl('player')}
-                alt="Bodur"
-                animate={playerControls}
-                className="w-full h-full object-contain"
-                draggable={false}
-              />
+              <CombatFigure variant="player" color={0x1A4A90} animate={playerControls} />
             </div>
             <div className="text-white text-xs font-bold">Bodur</div>
             <div className="w-full h-3 bg-gray-800 rounded-sm border border-gray-600 overflow-hidden mt-0.5">
